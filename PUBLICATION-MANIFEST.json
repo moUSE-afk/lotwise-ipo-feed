@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "scripts/nse-ipo-refresh.js",
+      "sha256": "be1cddaeaf58eeb1bcd7a700094bbfba33a7d26cd3e91ef1cf8225fdac27ed36"
+    },
+    {
+      "path": "scripts/refresh-ipos.js",
+      "sha256": "309b1bbb52d4bc0db749339356c806c829b019ac2de61ae45392d8447890f32a"
+    },
+    {
+      "path": "test/ipo-refresh.test.js",
+      "sha256": "3b8d4fbadf67741e6f5132ba452990bdcb112b960f0fe5e50ada49557dddadaf"
+    },
+    {
+      "path": "package.json",
+      "sha256": "edef630ca8f8c8455a22ef80975d3351b3eca59f9179507c4dbe9d82ee28b179"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "c69d7f3345387af323c5d65d94acb20127815c3634d9292d3d7fe2838aee2bc9"
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "c07e2db7a2975a887cf49a17a9293b9e176978733545efd27a62d0a759cec91c"
+    },
+    {
+      "path": ".github/workflows/refresh.yml",
+      "sha256": "bc2148ad54d119bb9eef42fe85b875c8f59b4c3dd2cba4d36186006ee766c424"
+    },
+    {
+      "path": "README.md",
+      "sha256": "28f39b5922fdf57ae43359bc4e96cc2876ed27f601a99c0c41d1e290100a21ad"
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "de99ad9dd0d8ab5b00efa59f49bcf0be70cd43f968b0cbee7cec66e28c34850f"
+    }
+  ]
+}

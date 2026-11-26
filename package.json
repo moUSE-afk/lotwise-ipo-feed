@@ -1,0 +1,1 @@
+{"name":"lotwise-ipo-feed","version":"1.0.0","private":true,"type":"module","engines":{"node":">=24"},"scripts":{"test":"node --test test/*.test.js","preview":"node scripts/refresh-ipos.js","refresh":"node scripts/refresh-ipos.js --write"},"dependencies":{"firebase-admin":"13.10.0"}}
