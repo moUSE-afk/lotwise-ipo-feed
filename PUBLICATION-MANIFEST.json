@@ -3,15 +3,15 @@
   "files": [
     {
       "path": "scripts/nse-ipo-refresh.js",
-      "sha256": "e9d6b1d0681c4ad6e68c4e694ac880b5cda8994a6cee75a3678112afee93b0c8"
+      "sha256": "072e3a01c418d713fd154cea718fed48f053b30c948fa9dce6525b597f87dd26"
     },
     {
       "path": "scripts/refresh-ipos.js",
-      "sha256": "cb565eb577ed6f24da135a7857b2196024b6d39585cb92fdff4f8c2d73d976bf"
+      "sha256": "41261e4485280d5e95cc2880695ce33b6f03a44b4c4043aa8a51c9b3f1641711"
     },
     {
       "path": "test/ipo-refresh.test.js",
-      "sha256": "cdb7989b26c060d9963015dd8a73a57788d4abdb0cc83da81e85951a2c12e360"
+      "sha256": "97d8bad3c3e6c194d3e603ea4b019b6893befe1988f206e293262be53cc8c309"
     },
     {
       "path": "package.json",

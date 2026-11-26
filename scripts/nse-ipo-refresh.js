@@ -124,6 +124,46 @@ function sourceTime(value) {
   return new Date(indiaDate(match[1]) + 'T' + match[2] + '+05:30').toISOString();
 }
 
+// New listings usually trade in EQ (mainboard) or ST (SME); some start in BE or SM.
+const quoteSeries = { MAINBOARD: ['EQ', 'BE'], SME: ['ST', 'SM'] };
+
+function quoteTime(value) {
+  const match = /^(\d{2}-[A-Za-z]{3}-\d{4}) ([0-2]\d:[0-5]\d:[0-5]\d)$/.exec(value ?? '');
+  requireValue(match && Number(match[2].slice(0, 2)) < 24, 'Missing or invalid NSE quote time');
+  return new Date(indiaDate(match[1]) + 'T' + match[2] + '+05:30').toISOString();
+}
+
+/** Listing-day prices from NSE's quote for `ipo` = { symbol, board, listing: 'YYYY-MM-DD' }. */
+export function parseQuote(payload, ipo, series, fetchedAt) {
+  const quote = payload?.equityResponse?.[0];
+  const meta = quote?.metaData;
+  requireValue(meta?.symbol === ipo.symbol && meta.series === series, 'NSE quote is for another security');
+  requireValue(indiaDate(String(quote.secInfo?.listingDate ?? '').slice(0, 11)) === ipo.listing, 'NSE listing date differs');
+  const sourceAt = quoteTime(quote.lastUpdateTime);
+  const sourceDay = new Date(Date.parse(sourceAt) + 330 * 60_000).toISOString().slice(0, 10);
+  requireValue(sourceDay === ipo.listing && Date.parse(sourceAt) <= Date.parse(fetchedAt) + 60_000,
+    'NSE quote is not from listing day');
+  const prices = { openPrice: meta.open, lastPrice: quote.orderBook?.lastPrice, dayHigh: meta.dayHigh, dayLow: meta.dayLow };
+  requireValue(Object.values(prices).every(value => Number.isFinite(value) && value > 0), 'Missing NSE listing prices');
+  requireValue([prices.openPrice, prices.lastPrice].every(value => value >= prices.dayLow && value <= prices.dayHigh),
+    'Inconsistent NSE listing prices');
+  return { ...prices, at: fetchedAt, source: { exchange: 'NSE', fetchedAt, sourceAt } };
+}
+
+export async function fetchListingQuote(ipo, { request = fetch, clock = () => new Date(), wait = delay } = {}) {
+  let lastError;
+  for (const series of quoteSeries[ipo.board] ?? quoteSeries.MAINBOARD) {
+    const params = new URLSearchParams({ functionName: 'getSymbolData', marketType: 'N', series, symbol: ipo.symbol });
+    try {
+      const payload = await getJson('/api/NextApi/apiClient/GetQuoteApi?' + params, { request, clock, wait });
+      return parseQuote(payload, ipo, series, clock().toISOString());
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
 function categoryField(name) {
   if (/^Total$/i.test(name)) return 'total';
   if (/^Qualified Institutional Buyers\s*\(QIBs\)$/i.test(name)) return 'qib';

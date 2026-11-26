@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { draftId, fetchNse, ipoPatch, parseDetails, parseIssues, parseSubscription } from '../scripts/nse-ipo-refresh.js';
-import { refreshIssues, writeIssue } from '../scripts/refresh-ipos.js';
+import {
+  draftId, fetchListingQuote, fetchNse, ipoPatch, parseDetails, parseIssues, parseQuote, parseSubscription,
+} from '../scripts/nse-ipo-refresh.js';
+import { refreshIssues, refreshListings, writeIssue } from '../scripts/refresh-ipos.js';
 
 const fetchedAt = '2026-11-30T12:00:00.000Z';
 const newTime = '2026-11-30T12:15:00.000Z';
@@ -170,7 +172,16 @@ function firestore(initial = {}, failCommit = false) {
   function collection(path) {
     return {
       doc: id => ({ path: path + '/' + id, id, collection: name => collection(path + '/' + id + '/' + name) }),
-      where: (field, operator, value) => ({ path, field, operator, value }),
+      where: (field, operator, value) => ({
+        path, field, operator, value,
+        // Plain (non-transaction) equality query over the collection's direct documents.
+        get: async () => ({
+          docs: [...documents]
+            .filter(([key, data]) => key.startsWith(path + '/') && key.split('/').length === path.split('/').length + 1
+              && field.split('.').reduce((at, part) => at?.[part], data) === value)
+            .map(([key, data]) => ({ id: key.split('/').at(-1), data: () => data })),
+        }),
+      }),
     };
   }
   return {
@@ -371,6 +382,8 @@ test('reports distinct list, metadata, and bid failures in the run summary', asy
     metadataFailures: 1,
     issuesSeen: 1,
     writeFailures: 0,
+    listingChecks: 0,
+    listingFailures: 0,
   });
   assert.deepEqual(db.documents.get('ingestionRuns/latest'), run);
   await refreshIssues({
@@ -450,4 +463,86 @@ test('keeps late-arriving unique history even when the latest check or manual sn
   await writeIssue(manualDb, lateSuccess);
   assert.deepEqual(manualDb.documents.get(path).subscription, manual);
   assert.equal([...manualDb.documents.keys()].filter(key => key.includes('/subscriptionHistory/')).length, 1);
+});
+
+// Listing-day prices. Shapes follow NSE's GetQuoteApi as observed on 27 November 2026.
+const listingDay = '2026-11-27';
+const listed = { symbol: 'MAHACOAL', board: 'MAINBOARD', listing: listingDay };
+const quote = (overrides = {}) => ({
+  equityResponse: [{
+    metaData: { symbol: 'MAHACOAL', series: 'EQ', open: 150, dayHigh: 158.4, dayLow: 146.2, ...overrides.metaData },
+    orderBook: { lastPrice: 155.5, ...overrides.orderBook },
+    secInfo: { listingDate: '27-Nov-2026 00:00:00', ...overrides.secInfo },
+    lastUpdateTime: overrides.lastUpdateTime ?? '27-Nov-2026 11:15:00',
+  }],
+});
+const quoteFetched = '2026-11-27T05:46:00.000Z'; // 11:16 India time
+
+test('reads listing-day prices only from a quote for that listing', () => {
+  assert.deepEqual(parseQuote(quote(), listed, 'EQ', quoteFetched), {
+    openPrice: 150, lastPrice: 155.5, dayHigh: 158.4, dayLow: 146.2, at: quoteFetched,
+    source: { exchange: 'NSE', fetchedAt: quoteFetched, sourceAt: '2026-11-27T05:45:00.000Z' },
+  });
+  assert.throws(() => parseQuote(quote({ metaData: { symbol: 'OTHER' } }), listed, 'EQ', quoteFetched), /another security/);
+  assert.throws(() => parseQuote(quote({ metaData: { series: 'BE' } }), listed, 'EQ', quoteFetched), /another security/);
+  assert.throws(() => parseQuote(quote({ secInfo: { listingDate: '29-Nov-1995 00:00:00' } }), listed, 'EQ', quoteFetched), /listing date/);
+  assert.throws(() => parseQuote(quote({ lastUpdateTime: '26-Nov-2026 16:00:00' }), listed, 'EQ', quoteFetched), /not from listing day/);
+  assert.throws(() => parseQuote(quote({ metaData: { dayLow: 160 } }), listed, 'EQ', quoteFetched), /Inconsistent/);
+  assert.throws(() => parseQuote(quote({ orderBook: { lastPrice: 0 } }), listed, 'EQ', quoteFetched), /Missing NSE listing prices/);
+});
+
+test('tries the next series when a new listing trades outside the usual one', async () => {
+  const asked = [];
+  const result = await fetchListingQuote(listed, {
+    clock: () => new Date(quoteFetched),
+    request: async url => {
+      const series = new URL(url).searchParams.get('series');
+      asked.push(series);
+      return series === 'BE'
+        ? Response.json(quote({ metaData: { series: 'BE' } }))
+        : new Response('', { status: 404 });
+    },
+  });
+  assert.deepEqual(asked, ['EQ', 'BE']);
+  assert.equal(result.lastPrice, 155.5);
+});
+
+test('updates listing prices on listing day from 10:00 and never over a newer manual entry', async () => {
+  const path = 'ipos/mahanadi';
+  const ipo = { name: 'Mahanadi', board: 'MAINBOARD', exchangeIds: { NSE: 'MAHACOAL' }, dates: { listing: listingDay } };
+  const db = firestore({ [path]: ipo, 'ipos/unmapped': { board: 'SME', dates: { listing: listingDay } } });
+  let calls = 0;
+  let lastUpdateTime = '27-Nov-2026 11:15:00';
+  const run = at => refreshListings({
+    db,
+    clock: () => new Date(at),
+    log: () => {},
+    report: () => {},
+    quote: async (target, { clock }) => {
+      calls++;
+      assert.deepEqual(target, listed);
+      return parseQuote(quote({ lastUpdateTime }), target, 'EQ', clock().toISOString());
+    },
+  });
+
+  assert.deepEqual(await run('2026-11-27T04:29:00.000Z'), { listingChecks: 0, listingFailures: 0 }); // 09:59
+  assert.equal(calls, 0);
+  assert.deepEqual(await run(quoteFetched), { listingChecks: 1, listingFailures: 0 });
+  assert.equal(db.documents.get(path).listing.lastPrice, 155.5);
+  assert.equal(db.documents.get(path).updatedAt, quoteFetched);
+
+  const unchanged = db.documents.get(path);
+  await run('2026-11-27T06:01:00.000Z'); // same exchange time: nothing to write
+  assert.equal(db.documents.get(path), unchanged);
+
+  const manual = { openPrice: 151, lastPrice: 160, dayHigh: 161, dayLow: 149, at: '2026-11-27T06:30:00.000Z' };
+  db.documents.set(path, { ...unchanged, listing: manual });
+  lastUpdateTime = '27-Nov-2026 12:00:00';
+  await run('2026-11-27T06:31:00.000Z');
+  assert.deepEqual(db.documents.get(path).listing, manual);
+
+  assert.deepEqual(await refreshListings({
+    db, clock: () => new Date(quoteFetched), log: () => {}, report: () => {},
+    quote: async () => { throw new Error('HTTP 403'); },
+  }), { listingChecks: 1, listingFailures: 1 });
 });

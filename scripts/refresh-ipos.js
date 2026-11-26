@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { draftId, fetchNse, ipoPatch } from './nse-ipo-refresh.js';
+import { draftId, fetchListingQuote, fetchNse, ipoPatch } from './nse-ipo-refresh.js';
 
 function issueHealthPatch(incoming, previous = {}) {
   const latest = previous.checkedAt > incoming.checkedAt ? previous : { ...previous, ...incoming };
@@ -58,8 +58,50 @@ export async function writeRun(db, run) {
   });
 }
 
+export async function writeListing(db, id, listing) {
+  const ref = db.collection('ipos').doc(id);
+  return db.runTransaction(async transaction => {
+    const stored = (await transaction.get(ref)).data()?.listing;
+    if (stored?.source && stored.source.sourceAt >= listing.source.sourceAt) return 'retained';
+    if (stored && !stored.source && stored.at >= listing.source.sourceAt) return 'retained'; // manual entry not older
+    transaction.update(ref, { listing, updatedAt: listing.at });
+    return 'updated';
+  });
+}
+
+/** Listing-day prices for IPOs mapped to an NSE symbol, from 10:00 India time when trading starts. */
+export async function refreshListings({
+  db, quote = fetchListingQuote, clock = () => new Date(), log = console.log, report = console.error,
+}) {
+  const now = clock();
+  const today = new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+  const counts = { listingChecks: 0, listingFailures: 0 };
+  if (now < new Date(today + 'T10:00:00+05:30')) return counts;
+  let docs;
+  try {
+    docs = (await db.collection('ipos').where('dates.listing', '==', today).get()).docs;
+  } catch (error) {
+    report('Listing lookup: ' + error.message);
+    return { ...counts, listingFailures: 1 };
+  }
+  for (const doc of docs) {
+    const data = doc.data();
+    const symbol = data.exchangeIds?.NSE;
+    if (!symbol) continue;
+    counts.listingChecks += 1;
+    try {
+      const listing = await quote({ symbol, board: data.board, listing: today }, { clock });
+      log(JSON.stringify({ action: await writeListing(db, doc.id, listing), symbol, listing }));
+    } catch (error) {
+      counts.listingFailures += 1;
+      report('NSE listing ' + symbol + ': ' + error.message);
+    }
+  }
+  return counts;
+}
+
 export async function refreshIssues({
-  db, pull = fetchNse, clock = () => new Date(), log = console.log, report = console.error,
+  db, pull = fetchNse, listings = refreshListings, clock = () => new Date(), log = console.log, report = console.error,
 } = {}) {
   const startedAt = clock().toISOString();
   const cache = db?.collection('ingestionCache');
@@ -85,7 +127,8 @@ export async function refreshIssues({
       report(issue.symbol + ': ' + error.message);
     }
   }
-  const failures = result.failures + writeFailures;
+  const listing = db ? await listings({ db, clock, log, report }) : { listingChecks: 0, listingFailures: 0 };
+  const failures = result.failures + writeFailures + listing.listingFailures;
   const { activeListStatus, upcomingListStatus } = result.health;
   const sourceUnavailable = activeListStatus === 'FAILED' && upcomingListStatus === 'FAILED';
   const writesUnavailable = writeFailures > 0 && writeFailures === result.issues.length;
@@ -96,6 +139,7 @@ export async function refreshIssues({
     ...result.health,
     issuesSeen: result.issues.length,
     writeFailures,
+    ...listing,
   };
   if (db) await writeRun(db, run);
   log(JSON.stringify(run));
