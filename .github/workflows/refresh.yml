@@ -1,7 +1,7 @@
 name: Refresh public IPO feed
 on:
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '7,22,37,52 * * * *' # Edit cron lines only as the repo owner: schedules run as the last editor.
   workflow_dispatch:
 permissions:
   contents: read
