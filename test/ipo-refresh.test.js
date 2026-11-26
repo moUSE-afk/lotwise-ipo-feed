@@ -4,6 +4,7 @@ import {
   draftId, fetchListingQuote, fetchNse, ipoPatch, parseDetails, parseIssues, parseQuote, parseSubscription,
 } from '../scripts/nse-ipo-refresh.js';
 import { refreshIssues, refreshListings, writeIssue } from '../scripts/refresh-ipos.js';
+import { GMP_TOPIC, gmpAlertsDue, sendGmpAlerts } from '../scripts/gmp-alerts.js';
 
 const fetchedAt = '2026-11-30T12:00:00.000Z';
 const newTime = '2026-11-30T12:15:00.000Z';
@@ -171,7 +172,10 @@ function firestore(initial = {}, failCommit = false) {
   const documents = new Map(Object.entries(initial));
   function collection(path) {
     return {
-      doc: id => ({ path: path + '/' + id, id, collection: name => collection(path + '/' + id + '/' + name) }),
+      doc: id => ({
+        path: path + '/' + id, id, collection: name => collection(path + '/' + id + '/' + name),
+        update: async patch => { documents.set(path + '/' + id, { ...documents.get(path + '/' + id), ...patch }); },
+      }),
       where: (field, operator, value) => ({
         path, field, operator, value,
         // Plain (non-transaction) equality query over the collection's direct documents.
@@ -384,6 +388,8 @@ test('reports distinct list, metadata, and bid failures in the run summary', asy
     writeFailures: 0,
     listingChecks: 0,
     listingFailures: 0,
+    gmpAlertsSent: 0,
+    gmpAlertFailures: 0,
   });
   assert.deepEqual(db.documents.get('ingestionRuns/latest'), run);
   await refreshIssues({
@@ -545,4 +551,48 @@ test('updates listing prices on listing day from 10:00 and never over a newer ma
     db, clock: () => new Date(quoteFetched), log: () => {}, report: () => {},
     quote: async () => { throw new Error('HTTP 403'); },
   }), { listingChecks: 1, listingFailures: 1 });
+});
+
+// GMP move alerts for Plus. GMP is admin-entered; the job pushes each change once.
+const gmpIpo = (gmp, extra = {}) => ({
+  name: 'Example Foods', published: true, status: 'OPEN', gmp: { value: 48, at: '2026-11-27T05:00:00.000Z', ...gmp }, ...extra,
+});
+
+test('alerts once per GMP change on published IPOs that have not listed', () => {
+  const due = gmpAlertsDue([
+    { id: 'new', data: gmpIpo() },
+    { id: 'moved', data: gmpIpo({ value: 52 }, { gmpAlert: { value: 48, at: '2026-11-26T05:00:00.000Z' } }) },
+    { id: 'same', data: gmpIpo({}, { gmpAlert: { value: 48, at: '2026-11-26T05:00:00.000Z' } }) },
+    { id: 'older', data: gmpIpo({ value: 40 }, { gmpAlert: { value: 48, at: '2026-11-27T06:00:00.000Z' } }) },
+    { id: 'listed', data: gmpIpo({ value: 60 }, { status: 'LISTED' }) },
+    { id: 'draft', data: gmpIpo({ value: 60 }, { published: false }) },
+    { id: 'none', data: { name: 'No GMP', published: true, status: 'OPEN' } },
+  ]);
+  assert.deepEqual(due.map(a => [a.id, a.value, a.previous]), [['new', 48, undefined], ['moved', 52, 48]]);
+});
+
+test('sends GMP alerts to the Plus topic and records each one so it is not repeated', async () => {
+  const db = firestore({
+    'ipos/a': gmpIpo({ value: -5 }, { gmpAlert: { value: 10, at: '2026-11-26T05:00:00.000Z' } }),
+    'ipos/b': gmpIpo({ value: 30 }),
+  });
+  const sent = [];
+  const counts = await sendGmpAlerts({
+    db, clock: () => new Date(quoteFetched), log: () => {}, report: () => {},
+    send: async message => {
+      if (message.data.ipoId === 'b') throw new Error('FCM down');
+      sent.push(message);
+    },
+  });
+  assert.deepEqual(counts, { gmpAlertsSent: 1, gmpAlertFailures: 1 });
+  assert.equal(sent[0].topic, GMP_TOPIC);
+  assert.deepEqual(sent[0].data, {
+    ipoId: 'a', title: 'Example Foods: GMP −₹5', body: 'Was +₹10. GMP is unofficial grey-market data.',
+  });
+  assert.equal(sent[0].android.priority, 'high');
+  assert.deepEqual(db.documents.get('ipos/a').gmpAlert, { value: -5, at: '2026-11-27T05:00:00.000Z', sentAt: quoteFetched });
+  assert.equal(db.documents.get('ipos/b').gmpAlert, undefined); // retried next run
+  sent.length = 0;
+  await sendGmpAlerts({ db, send: async m => sent.push(m), clock: () => new Date(quoteFetched), log: () => {}, report: () => {} });
+  assert.deepEqual(sent.map(m => m.data.ipoId), ['b']);
 });

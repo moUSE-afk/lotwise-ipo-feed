@@ -1,6 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { draftId, fetchListingQuote, fetchNse, ipoPatch } from './nse-ipo-refresh.js';
+import { sendGmpAlerts } from './gmp-alerts.js';
 
 function issueHealthPatch(incoming, previous = {}) {
   const latest = previous.checkedAt > incoming.checkedAt ? previous : { ...previous, ...incoming };
@@ -101,7 +102,7 @@ export async function refreshListings({
 }
 
 export async function refreshIssues({
-  db, pull = fetchNse, listings = refreshListings, clock = () => new Date(), log = console.log, report = console.error,
+  db, pull = fetchNse, listings = refreshListings, send, clock = () => new Date(), log = console.log, report = console.error,
 } = {}) {
   const startedAt = clock().toISOString();
   const cache = db?.collection('ingestionCache');
@@ -128,7 +129,8 @@ export async function refreshIssues({
     }
   }
   const listing = db ? await listings({ db, clock, log, report }) : { listingChecks: 0, listingFailures: 0 };
-  const failures = result.failures + writeFailures + listing.listingFailures;
+  const alerts = db && send ? await sendGmpAlerts({ db, send, clock, log, report }) : { gmpAlertsSent: 0, gmpAlertFailures: 0 };
+  const failures = result.failures + writeFailures + listing.listingFailures + alerts.gmpAlertFailures;
   const { activeListStatus, upcomingListStatus } = result.health;
   const sourceUnavailable = activeListStatus === 'FAILED' && upcomingListStatus === 'FAILED';
   const writesUnavailable = writeFailures > 0 && writeFailures === result.issues.length;
@@ -140,6 +142,7 @@ export async function refreshIssues({
     issuesSeen: result.issues.length,
     writeFailures,
     ...listing,
+    ...alerts,
   };
   if (db) await writeRun(db, run);
   log(JSON.stringify(run));
@@ -150,6 +153,7 @@ async function main(args) {
   if (args.some(arg => arg !== '--write')) throw new Error('Usage: node scripts/refresh-ipos.js [--write]');
   const write = args.includes('--write');
   let db;
+  let send;
   if (write) {
     const projectId = process.env.GOOGLE_CLOUD_PROJECT;
     const emulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
@@ -162,8 +166,13 @@ async function main(args) {
     const { initializeApp } = await import('firebase-admin/app');
     const { getFirestore } = await import('firebase-admin/firestore');
     db = getFirestore(initializeApp({ projectId }));
+    // The emulator has no FCM; push only from the live project.
+    if (!emulator) {
+      const { getMessaging } = await import('firebase-admin/messaging');
+      send = message => getMessaging().send(message);
+    }
   }
-  const { failures } = await refreshIssues({ db });
+  const { failures } = await refreshIssues({ db, send });
   if (failures) process.exitCode = 1;
 }
 

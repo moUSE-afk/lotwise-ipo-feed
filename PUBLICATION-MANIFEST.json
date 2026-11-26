@@ -7,11 +7,15 @@
     },
     {
       "path": "scripts/refresh-ipos.js",
-      "sha256": "41261e4485280d5e95cc2880695ce33b6f03a44b4c4043aa8a51c9b3f1641711"
+      "sha256": "8ef9b03cbdeac10a18364bbda3116ef1175e7c398df0ef851ef63b0620af41ec"
+    },
+    {
+      "path": "scripts/gmp-alerts.js",
+      "sha256": "d4bea3eceae796906d2dd7b3515830b7471500451ac05cec427bb88511c687ce"
     },
     {
       "path": "test/ipo-refresh.test.js",
-      "sha256": "97d8bad3c3e6c194d3e603ea4b019b6893befe1988f206e293262be53cc8c309"
+      "sha256": "a0e7554f34407ce386da0b46583292b3623816bc2ebd99c12d0d61aebb850e43"
     },
     {
       "path": "package.json",
