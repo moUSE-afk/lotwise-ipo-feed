@@ -307,7 +307,9 @@ export async function fetchNse({
       bidStatus: 'NOT_APPLICABLE',
     };
     let subscription;
-    if (issue.phase === 'Active') {
+    // NSE lists an issue as active before bidding starts at 10:00 India time, with no bid time yet.
+    const biddingStarted = clock() >= new Date(issue.fields.dates.open + 'T10:00:00+05:30');
+    if (issue.phase === 'Active' && biddingStarted) {
       issueHealth.attemptedAt = clock().toISOString();
       const path = issue.series === 'EQ'
         ? '/api/ipo-active-category?symbol=' + encodeURIComponent(issue.symbol)

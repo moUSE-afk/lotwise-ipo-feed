@@ -119,6 +119,30 @@ test('isolates rejected source rows and failed bid responses without attaching a
   assert.equal(ipoPatch(issues.issues[0], ipoPatch(item)).subscription, undefined);
 });
 
+test('does not check bids for an active issue before bidding opens at 10:00 India time', async () => {
+  let bidRequests = 0;
+  const run = at => fetchNse({
+    request: async url => {
+      const path = new URL(url).pathname;
+      if (path.endsWith('ipo-current-issue')) return Response.json([activeRow]);
+      if (path.endsWith('all-upcoming-issues')) return Response.json([]);
+      if (path.endsWith('ipo-detail')) return Response.json(detail);
+      bidRequests++;
+      return Response.json({ ...bids, updateTime: 'Updated as on null' });
+    },
+    clock: () => new Date(at),
+    report: () => {},
+  });
+  const early = await run('2026-11-26T04:29:00.000Z'); // 09:59 India time on the opening day
+  assert.equal(bidRequests, 0);
+  assert.equal(early.failures, 0);
+  assert.equal(early.health.bidFailures, 0);
+  assert.equal(early.issues[0].health.bidStatus, 'NOT_APPLICABLE');
+  const open = await run('2026-11-26T04:30:00.000Z'); // 10:00, a missing bid time is a real failure
+  assert.equal(bidRequests, 1);
+  assert.equal(open.issues[0].health.bidStatus, 'FAILED');
+});
+
 test('mapping protects issue identity, observations from older sources, and editorial fields', () => {
   const saved = {
     ...ipoPatch(item),

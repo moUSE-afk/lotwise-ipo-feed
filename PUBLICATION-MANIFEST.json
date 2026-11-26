@@ -3,7 +3,7 @@
   "files": [
     {
       "path": "scripts/nse-ipo-refresh.js",
-      "sha256": "cc2ec68e083ddc85631e9c6d833ee44ab9cdbed6347786ed87cd061c7c95f9e6"
+      "sha256": "e9d6b1d0681c4ad6e68c4e694ac880b5cda8994a6cee75a3678112afee93b0c8"
     },
     {
       "path": "scripts/refresh-ipos.js",
@@ -11,7 +11,7 @@
     },
     {
       "path": "test/ipo-refresh.test.js",
-      "sha256": "c793fb4569a509473cdcad5fba899077798f9ee78a4515f5e16fafb6e67580ed"
+      "sha256": "cdb7989b26c060d9963015dd8a73a57788d4abdb0cc83da81e85951a2c12e360"
     },
     {
       "path": "package.json",
