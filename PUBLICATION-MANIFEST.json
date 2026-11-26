@@ -3,19 +3,19 @@
   "files": [
     {
       "path": "scripts/nse-ipo-refresh.js",
-      "sha256": "be1cddaeaf58eeb1bcd7a700094bbfba33a7d26cd3e91ef1cf8225fdac27ed36"
+      "sha256": "cc2ec68e083ddc85631e9c6d833ee44ab9cdbed6347786ed87cd061c7c95f9e6"
     },
     {
       "path": "scripts/refresh-ipos.js",
-      "sha256": "309b1bbb52d4bc0db749339356c806c829b019ac2de61ae45392d8447890f32a"
+      "sha256": "cb565eb577ed6f24da135a7857b2196024b6d39585cb92fdff4f8c2d73d976bf"
     },
     {
       "path": "test/ipo-refresh.test.js",
-      "sha256": "3b8d4fbadf67741e6f5132ba452990bdcb112b960f0fe5e50ada49557dddadaf"
+      "sha256": "c793fb4569a509473cdcad5fba899077798f9ee78a4515f5e16fafb6e67580ed"
     },
     {
       "path": "package.json",
-      "sha256": "edef630ca8f8c8455a22ef80975d3351b3eca59f9179507c4dbe9d82ee28b179"
+      "sha256": "8dec008fba1d416b267b1275629000b98407b82e34e0302bd2581ddbcad204b7"
     },
     {
       "path": "package-lock.json",
@@ -27,11 +27,11 @@
     },
     {
       "path": ".github/workflows/refresh.yml",
-      "sha256": "bc2148ad54d119bb9eef42fe85b875c8f59b4c3dd2cba4d36186006ee766c424"
+      "sha256": "91e5ad353f457ad1250922f806379b15b9d0777e63a133fcfc8f8b2d70103a40"
     },
     {
       "path": "README.md",
-      "sha256": "28f39b5922fdf57ae43359bc4e96cc2876ed27f601a99c0c41d1e290100a21ad"
+      "sha256": "1c3079dfc4488bab6a56d4cfc4a6afea4824d62e574b633ef7a7ed9aa8420b32"
     },
     {
       "path": "LICENSE",

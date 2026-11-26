@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
-    if: ${{ github.event.repository.private == false && vars.PIPELINE_ENABLED == 'true' }}
+    if: ${{ github.event.repository.private == false && (github.event_name == 'workflow_dispatch' || vars.PIPELINE_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -21,7 +21,11 @@ jobs:
           cache: npm
       - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
       - run: npm test
+      - name: Read-only preview
+        if: ${{ vars.PIPELINE_ENABLED != 'true' }}
+        run: npm run preview
       - name: Refresh Firestore
+        if: ${{ vars.PIPELINE_ENABLED == 'true' }}
         env:
           GOOGLE_CLOUD_PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
           SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
