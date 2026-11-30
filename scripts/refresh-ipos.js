@@ -172,8 +172,9 @@ async function main(args) {
       send = message => getMessaging().send(message);
     }
   }
-  const { failures } = await refreshIssues({ db, send });
-  if (failures) process.exitCode = 1;
+  // Partial misses (NSE throttling in market hours) are logged and retried next run; only a full failure fails the job.
+  const { run } = await refreshIssues({ db, send });
+  if (run.status === 'FAILED') process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
