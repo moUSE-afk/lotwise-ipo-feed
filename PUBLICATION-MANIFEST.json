@@ -15,7 +15,7 @@
     },
     {
       "path": "test/ipo-refresh.test.js",
-      "sha256": "496ad12ca2d407152b2cd9587c9beb88c0e6212f1af0e1f0f3fa18b3236243f7"
+      "sha256": "e4b1a2583894fff0f27e7a6afb99eab92658f83ff681e63500e776bfaf35fbed"
     },
     {
       "path": "package.json",

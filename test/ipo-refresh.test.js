@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   draftId, fetchListingQuote, fetchNse, ipoPatch, parseDetails, parseIssues, parseQuote, parseSubscription, registrarCode,
 } from '../scripts/nse-ipo-refresh.js';
+import { refreshIssues, refreshListings, writeIssue } from '../scripts/refresh-ipos.js';
 
 test('maps registrar names, including SME registrars, to codes the app links to', () => {
   assert.equal(registrarCode('KFin Technologies Limited'), 'KFIN');
@@ -14,8 +15,7 @@ test('maps registrar names, including SME registrars, to codes the app links to'
   assert.equal(registrarCode('MAS Services Limited'), 'MAS_SERVICES');
   assert.equal(registrarCode('Integrated Registry Management Services'), 'OTHER');
   assert.equal(registrarCode(undefined), 'OTHER');
-});import { refreshIssues, refreshListings, writeIssue } from '../scripts/refresh-ipos.js';
-import { GMP_TOPIC, gmpAlertsDue, sendGmpAlerts } from '../scripts/gmp-alerts.js';
+});import { GMP_TOPIC, gmpAlertsDue, sendGmpAlerts } from '../scripts/gmp-alerts.js';
 
 const fetchedAt = '2026-11-30T12:00:00.000Z';
 const newTime = '2026-11-30T12:15:00.000Z';
