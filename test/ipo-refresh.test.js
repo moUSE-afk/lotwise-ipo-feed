@@ -1,9 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  draftId, fetchListingQuote, fetchNse, ipoPatch, parseDetails, parseIssues, parseQuote, parseSubscription,
+  draftId, fetchListingQuote, fetchNse, ipoPatch, parseDetails, parseIssues, parseQuote, parseSubscription, registrarCode,
 } from '../scripts/nse-ipo-refresh.js';
-import { refreshIssues, refreshListings, writeIssue } from '../scripts/refresh-ipos.js';
+
+test('maps registrar names, including SME registrars, to codes the app links to', () => {
+  assert.equal(registrarCode('KFin Technologies Limited'), 'KFIN');
+  assert.equal(registrarCode('MUFG Intime India Private Limited (formerly Link Intime)'), 'MUFG_INTIME');
+  assert.equal(registrarCode('Skyline Financial Services Private Limited'), 'SKYLINE');
+  assert.equal(registrarCode('Cameo Corporate Services Limited'), 'CAMEO');
+  assert.equal(registrarCode('Purva Sharegistry (India) Pvt. Ltd.'), 'PURVA');
+  assert.equal(registrarCode('Maashitla Securities Private Limited'), 'MAASHITLA');
+  assert.equal(registrarCode('MAS Services Limited'), 'MAS_SERVICES');
+  assert.equal(registrarCode('Integrated Registry Management Services'), 'OTHER');
+  assert.equal(registrarCode(undefined), 'OTHER');
+});import { refreshIssues, refreshListings, writeIssue } from '../scripts/refresh-ipos.js';
 import { GMP_TOPIC, gmpAlertsDue, sendGmpAlerts } from '../scripts/gmp-alerts.js';
 
 const fetchedAt = '2026-11-30T12:00:00.000Z';

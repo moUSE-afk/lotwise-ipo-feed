@@ -94,6 +94,16 @@ function prospectusUrl(value) {
   }
 }
 
+// Registrars with an allotment page the app links to; keep in step with REGISTRARS in the app's Allotment.kt.
+const REGISTRAR_CODES = [
+  [/kfin/i, 'KFIN'], [/mufg|link intime/i, 'MUFG_INTIME'], [/bigshare/i, 'BIGSHARE'], [/skyline/i, 'SKYLINE'],
+  [/cameo/i, 'CAMEO'], [/purva/i, 'PURVA'], [/maashitla/i, 'MAASHITLA'], [/\bmas services/i, 'MAS_SERVICES'],
+];
+
+export function registrarCode(name) {
+  return REGISTRAR_CODES.find(([pattern]) => pattern.test(name ?? ''))?.[1] ?? 'OTHER';
+}
+
 export function parseDetails(payload, issue) {
   const details = payload?.issueInfo;
   requireValue(details?.symbol === issue.symbol && Array.isArray(details.dataList), 'Invalid NSE issue details');
@@ -105,9 +115,7 @@ export function parseDetails(payload, issue) {
   const lot = rows.get('Bid Lot') ?? rows.get('Lot Size') ?? rows.get('Minimum Order Quantity');
   const lotSize = number(lot?.match(/^([\d,]+)\s+Equity Shares?\b/i)?.[1].replaceAll(',', ''));
   const registrarName = rows.get('Name of the Registrar');
-  const registrar = /kfin/i.test(registrarName) ? 'KFIN'
-    : /mufg|link intime/i.test(registrarName) ? 'MUFG_INTIME'
-      : /bigshare/i.test(registrarName) ? 'BIGSHARE' : 'OTHER';
+  const registrar = registrarCode(registrarName);
   const managers = rows.get('Book Running Lead Managers');
   const rhpUrl = prospectusUrl(rows.get('Red Herring Prospectus'));
   return {
