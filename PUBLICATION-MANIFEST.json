@@ -40,6 +40,14 @@
     {
       "path": "LICENSE",
       "sha256": "de99ad9dd0d8ab5b00efa59f49bcf0be70cd43f968b0cbee7cec66e28c34850f"
+    },
+    {
+      "path": "scripts/bse-scrapling.py",
+      "sha256": "39cbaee114c6f2caec931fc2798afd7c4e3d3cd1164544cbb5b0670a43812431"
+    },
+    {
+      "path": ".github/workflows/bse-fetch.yml",
+      "sha256": "3e503c9eda40aaa079e42c0e380d5c6b883e63e7cc70db47a9c20c24c773b6a1"
     }
   ]
 }
