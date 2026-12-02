@@ -13,7 +13,9 @@ test('maps registrar names, including SME registrars, to codes the app links to'
   assert.equal(registrarCode('Purva Sharegistry (India) Pvt. Ltd.'), 'PURVA');
   assert.equal(registrarCode('Maashitla Securities Private Limited'), 'MAASHITLA');
   assert.equal(registrarCode('MAS Services Limited'), 'MAS_SERVICES');
-  assert.equal(registrarCode('Integrated Registry Management Services'), 'OTHER');
+  assert.equal(registrarCode('Integrated Registry Management Services'), 'INTEGRATED');
+  assert.equal(registrarCode('Mudra RTA Ventures Private Limited'), 'MUDRA');
+  assert.equal(registrarCode('Some New Registrar Ltd'), 'OTHER');
   assert.equal(registrarCode(undefined), 'OTHER');
 });
 import { refreshIssues, refreshListings, writeIssue } from '../scripts/refresh-ipos.js';

@@ -98,6 +98,7 @@ function prospectusUrl(value) {
 const REGISTRAR_CODES = [
   [/kfin/i, 'KFIN'], [/mufg|link intime/i, 'MUFG_INTIME'], [/big ?share/i, 'BIGSHARE'], [/skyline/i, 'SKYLINE'],
   [/cameo/i, 'CAMEO'], [/purva/i, 'PURVA'], [/maashitla/i, 'MAASHITLA'], [/\bmas services/i, 'MAS_SERVICES'],
+  [/integrated registry/i, 'INTEGRATED'], [/mudra rta/i, 'MUDRA'],
 ];
 
 const NOISE = /\b(ipo|ltd|limited|pvt|private|india|bse|nse|sme|emerge|u|o|c|the)\b/g;
