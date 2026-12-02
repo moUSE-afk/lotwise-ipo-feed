@@ -3,11 +3,11 @@
   "files": [
     {
       "path": "scripts/nse-ipo-refresh.js",
-      "sha256": "46337ff2b888db359bdf2409c9baef176aff68237497da3db7ac6255016c8984"
+      "sha256": "74dc05fc12e856a2e63dd7802d6f0aac6bb1bf7f04065262c1922eef51f4cb2e"
     },
     {
       "path": "scripts/refresh-ipos.js",
-      "sha256": "8ef9b03cbdeac10a18364bbda3116ef1175e7c398df0ef851ef63b0620af41ec"
+      "sha256": "e0883a94bb21ceeaee3195a9b5e7b49f29ea97bc70cff8199dde9881a3fec8f6"
     },
     {
       "path": "scripts/gmp-alerts.js",
@@ -15,7 +15,7 @@
     },
     {
       "path": "test/ipo-refresh.test.js",
-      "sha256": "e4b1a2583894fff0f27e7a6afb99eab92658f83ff681e63500e776bfaf35fbed"
+      "sha256": "8f53d16190d7e1e59e3cfc9d9913252f24aad113552fca4125c1cb41b87a8f7b"
     },
     {
       "path": "package.json",

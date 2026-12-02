@@ -96,9 +96,13 @@ function prospectusUrl(value) {
 
 // Registrars with an allotment page the app links to; keep in step with REGISTRARS in the app's Allotment.kt.
 const REGISTRAR_CODES = [
-  [/kfin/i, 'KFIN'], [/mufg|link intime/i, 'MUFG_INTIME'], [/bigshare/i, 'BIGSHARE'], [/skyline/i, 'SKYLINE'],
+  [/kfin/i, 'KFIN'], [/mufg|link intime/i, 'MUFG_INTIME'], [/big ?share/i, 'BIGSHARE'], [/skyline/i, 'SKYLINE'],
   [/cameo/i, 'CAMEO'], [/purva/i, 'PURVA'], [/maashitla/i, 'MAASHITLA'], [/\bmas services/i, 'MAS_SERVICES'],
 ];
+
+const NOISE = /\b(ipo|ltd|limited|pvt|private|india|bse|nse|sme|emerge|u|o|c|the)\b/g;
+/** Company name reduced for matching across sources: "Foodlink F&B Holdings (India) Ltd" -> "foodlink f b holdings". */
+export const normalize = (name) => name.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(NOISE, ' ').replace(/\s+/g, ' ').trim();
 
 export function registrarCode(name) {
   return REGISTRAR_CODES.find(([pattern]) => pattern.test(name ?? ''))?.[1] ?? 'OTHER';

@@ -3,11 +3,11 @@ import test from 'node:test';
 import {
   draftId, fetchListingQuote, fetchNse, ipoPatch, parseDetails, parseIssues, parseQuote, parseSubscription, registrarCode,
 } from '../scripts/nse-ipo-refresh.js';
-import { refreshIssues, refreshListings, writeIssue } from '../scripts/refresh-ipos.js';
 
 test('maps registrar names, including SME registrars, to codes the app links to', () => {
   assert.equal(registrarCode('KFin Technologies Limited'), 'KFIN');
   assert.equal(registrarCode('MUFG Intime India Private Limited (formerly Link Intime)'), 'MUFG_INTIME');
+  assert.equal(registrarCode('Big Share Services Private Limited'), 'BIGSHARE');
   assert.equal(registrarCode('Skyline Financial Services Private Limited'), 'SKYLINE');
   assert.equal(registrarCode('Cameo Corporate Services Limited'), 'CAMEO');
   assert.equal(registrarCode('Purva Sharegistry (India) Pvt. Ltd.'), 'PURVA');
@@ -15,7 +15,9 @@ test('maps registrar names, including SME registrars, to codes the app links to'
   assert.equal(registrarCode('MAS Services Limited'), 'MAS_SERVICES');
   assert.equal(registrarCode('Integrated Registry Management Services'), 'OTHER');
   assert.equal(registrarCode(undefined), 'OTHER');
-});import { GMP_TOPIC, gmpAlertsDue, sendGmpAlerts } from '../scripts/gmp-alerts.js';
+});
+import { refreshIssues, refreshListings, writeIssue } from '../scripts/refresh-ipos.js';
+import { GMP_TOPIC, gmpAlertsDue, sendGmpAlerts } from '../scripts/gmp-alerts.js';
 
 const fetchedAt = '2026-11-30T12:00:00.000Z';
 const newTime = '2026-11-30T12:15:00.000Z';
@@ -210,12 +212,12 @@ function firestore(initial = {}, failCommit = false) {
             exists: documents.has(ref.path),
             data: () => documents.get(ref.path),
           };
-          assert.equal(ref.field, 'exchangeIds.NSE');
           assert.equal(ref.operator, '==');
           const docs = [];
           for (const [path, value] of documents) {
             const parts = path.split('/');
-            if (parts.length !== 2 || parts[0] !== ref.path || value.exchangeIds?.NSE !== ref.value) continue;
+            const field = ref.field.split('.').reduce((at, part) => at?.[part], value);
+            if (parts.length !== 2 || parts[0] !== ref.path || field !== ref.value) continue;
             docs.push({ id: parts[1], ref: collection(parts[0]).doc(parts[1]), data: () => value });
           }
           return { docs };
@@ -242,7 +244,8 @@ test('writes a draft and history in one transaction and does not duplicate a sou
   const db = firestore();
   const path = 'ipos/' + draftId(item);
   assert.equal(await writeIssue(db, item), 'draft');
-  assert.equal(db.documents.get(path).published, false);
+  // Complete (price band, lot, board), so the job's own draft goes live straight away.
+  assert.equal(db.documents.get(path).published, true);
   assert.deepEqual(db.documents.get(path).subscription, item.subscription);
   assert.equal(db.documents.size, 2);
   assert.deepEqual([...db.documents.entries()].find(([key]) => key.includes('/subscriptionHistory/'))?.[1], item.subscription);
@@ -606,4 +609,35 @@ test('sends GMP alerts to the Plus topic and records each one so it is not repea
   sent.length = 0;
   await sendGmpAlerts({ db, send: async m => sent.push(m), clock: () => new Date(quoteFetched), log: () => {}, report: () => {} });
   assert.deepEqual(sent.map(m => m.data.ipoId), ['b']);
+});
+
+test('a draft without a lot size stays unpublished, and an admin IPO is never auto-published', async () => {
+  const noLot = { ...item, fields: { ...item.fields, lotSize: undefined } };
+  const db = firestore();
+  await writeIssue(db, noLot);
+  assert.equal(db.documents.get('ipos/' + draftId(item)).published, false);
+  const admin = firestore({ 'ipos/admin-made': { ...ipoPatch(item), published: false } });
+  await writeIssue(admin, item);
+  assert.equal(admin.documents.get('ipos/admin-made').published, false);
+});
+
+test('an early SEBI record for the same company and day is adopted instead of duplicated', async () => {
+  const sebi = {
+    name: 'EXAMPLE INDUSTRIES LIMITED', board: 'MAINBOARD', dates: { open: item.fields.dates.open, close: item.fields.dates.close },
+    published: false, status: 'UPCOMING', source: { kind: 'SEBI_RHP' }, exchangeIds: {},
+  };
+  const db = firestore({ 'ipos/sebi-example': sebi });
+  assert.equal(await writeIssue(db, item), 'updated');
+  const adopted = db.documents.get('ipos/sebi-example');
+  assert.equal(adopted.exchangeIds.NSE, item.symbol);
+  assert.equal(adopted.lotSize, 78);
+  assert.equal(adopted.published, true);
+  assert.equal(db.documents.has('ipos/' + draftId(item)), false);
+});
+
+test('a draft is not auto-published while an unmapped admin record holds the same company and day', async () => {
+  const admin = { name: item.fields.name, board: 'MAINBOARD', dates: { open: item.fields.dates.open }, published: true };
+  const db = firestore({ 'ipos/admin-made': admin });
+  await writeIssue(db, item);
+  assert.equal(db.documents.get('ipos/' + draftId(item)).published, false);
 });

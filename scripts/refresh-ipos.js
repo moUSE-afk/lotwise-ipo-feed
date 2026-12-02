@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { draftId, fetchListingQuote, fetchNse, ipoPatch } from './nse-ipo-refresh.js';
+import { draftId, fetchListingQuote, fetchNse, ipoPatch, normalize } from './nse-ipo-refresh.js';
 import { sendGmpAlerts } from './gmp-alerts.js';
 
 function issueHealthPatch(incoming, previous = {}) {
@@ -13,6 +13,13 @@ function issueHealthPatch(incoming, previous = {}) {
   return merged;
 }
 
+/** Ids of records the jobs created themselves; admin-created IPOs are never published automatically. */
+const AUTO_PUBLISH = /^(nse|sebi)-/;
+
+/** The fields the app needs to show an IPO at all (see ipoFromMap and firestore.rules validIpo). */
+export const showable = ipo => Boolean(ipo.name) && ['MAINBOARD', 'SME'].includes(ipo.board)
+  && ipo.priceLow > 0 && ipo.priceHigh >= ipo.priceLow && Number.isInteger(ipo.lotSize) && ipo.lotSize > 0;
+
 export async function writeIssue(db, issue) {
   const collection = db.collection('ipos');
   const draft = collection.doc(draftId(issue));
@@ -23,13 +30,23 @@ export async function writeIssue(db, issue) {
     if (mapped.length > 1 || (mapped.length && matching.some(doc => doc.id === draft.id && doc.data().published))) {
       throw new Error('Multiple IPOs match the symbol and open date');
     }
-    const target = mapped[0] ?? matching[0];
+    let target = mapped[0] ?? matching[0];
+    const sameCompany = doc => normalize(doc.data().name ?? '') === normalize(issue.fields.name);
+    const sameDay = (await transaction.get(collection.where('dates.open', '==', issue.fields.dates.open))).docs;
+    // An early SEBI RHP record for the same company and opening date becomes this issue's record, not a duplicate.
+    const adopted = !target && sameDay.find(doc => doc.data().source?.kind === 'SEBI_RHP' && !doc.data().exchangeIds?.NSE && sameCompany(doc));
+    if (adopted) target = adopted;
     if (!target && (await transaction.get(draft)).exists) return 'retained';
     const ref = target?.ref ?? draft;
-    const stored = target?.data();
+    const stored = adopted ? { ...adopted.data(), exchangeIds: { ...adopted.data().exchangeIds, NSE: issue.symbol } } : target?.data();
     const healthRef = ref.collection('sourceHealth').doc('NSE');
     const previousHealth = issue.health ? (await transaction.get(healthRef)).data() : undefined;
     const patch = ipoPatch(issue, stored, { staleCheck: previousHealth?.checkedAt > issue.health?.checkedAt });
+    if (patch && adopted) patch.exchangeIds = stored.exchangeIds;
+    // Owner decision 2026-12-01: exchange and SEBI drafts go live on their own once the app can show them,
+    // unless another record already holds this company and day (say, an admin IPO without an NSE symbol).
+    const twin = sameDay.some(doc => doc.id !== ref.id && sameCompany(doc));
+    if (patch && AUTO_PUBLISH.test(ref.id) && !stored?.published && !twin && showable({ ...stored, ...patch })) patch.published = true;
     const snapshot = issue.subscription;
     const history = snapshot && ref.collection('subscriptionHistory').doc(
       ['nse', snapshot.source.scope.toLowerCase(), snapshot.source.sourceAt].join('-'),
